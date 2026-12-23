@@ -426,6 +426,7 @@
     // In mask mode the mask takes the paint: white shows the layer.
     const onMask = masking()
     if (onMask && !l.mask) addMask(l)
+    if (onMask) l.maskOff = undefined
     if (!onMask && !l.canvas) return say(l.color ? 'color layers take no paint, only their mask (Q)' : 'adjustment layers take no paint, only their mask (Q)')
     if (!onMask && settle(l)) say(`${l.name} redrawn at texel size for painting`)
 

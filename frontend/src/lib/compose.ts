@@ -5,6 +5,7 @@ import { BlurPass } from './blur'
 import { EffectsPass } from './effects'
 import { FinishPass, type Finish } from './finish'
 import { eraser, grunge } from './grunge.svelte'
+import { withoutOff } from './layerFx'
 import { eachFace } from './uv'
 import { box, exact, matrix, place, raster } from './transform'
 import type { Layer, Layout } from './state.svelte'
@@ -124,6 +125,7 @@ export class Composer {
 
   // The layer alone, as it lands in the texture.
   layer(l: Layer, layout: Layout | null): RenderTexture {
+    l = withoutOff(l)
     const live = this.live?.id === l.id ? this.live : null
     const canvas = live && !live.mask ? live.canvas : l.canvas
     const size = this.target.width
@@ -179,6 +181,7 @@ export class Composer {
 
   // Lays the layers together into target, or into the main texture.
   render(layers: Layer[], layout: Layout | null, target = this.target) {
+    layers = layers.map(withoutOff)
     if (layout !== this.layout) this.dropMasks()
     this.layout = layout
     const visible: [Layer, Layer | undefined][] = []
@@ -240,7 +243,7 @@ export class Composer {
     if (!entry || l.adjust) return null
     const size = this.target.width
     let [x, y, w, h] = [0, 0, size, size]
-    if (l.canvas && !l.repeat) {
+    if (l.canvas && !withoutOff(l).repeat) {
       const b = box(l)
       x = Math.max(0, Math.floor(b.x))
       y = Math.max(0, Math.floor(b.y))

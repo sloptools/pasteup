@@ -38,15 +38,17 @@ export type Layer = {
   grunge: Mask | null
   // Painted mask at texture size: the layer shows where it is opaque.
   mask: HTMLCanvasElement | null
+  // Effects switched off keep their settings; the mask is pixels, so its switch is here.
+  maskOff?: boolean
   // The piece repeats over the texture: gaps in texels, every other row moved
   // across and every other column down by a share of the step.
-  repeat?: { x: number; y: number; shiftX: number; shiftY: number } | null
+  repeat?: { x: number; y: number; shiftX: number; shiftY: number; off?: boolean } | null
   // Gaussian blur, standard deviation in texels across and down; linked moves both.
-  blur: { x: number; y: number; linked: boolean } | null
+  blur: { x: number; y: number; linked: boolean; off?: boolean } | null
   // Around the pixels that show, width in texels.
-  outline: { width: number; color: string } | null
+  outline: { width: number; color: string; off?: boolean } | null
   // A hard copy of what shows (outline too) behind it, offset in texels.
-  shadow: { x: number; y: number; color: string; opacity: number } | null
+  shadow: { x: number; y: number; color: string; opacity: number; off?: boolean } | null
   // A text layer: its pixels are drawn from this until painted on.
   text: Text | null
   visible: boolean

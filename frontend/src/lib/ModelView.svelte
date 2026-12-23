@@ -95,10 +95,14 @@
   }
 
   let pending = 0
+  let pause = 80
   function retexture() {
-    clearTimeout(pending)
-    // Painting changes the texture all the time; a few updates a second are enough here.
+    // Painting changes the texture all the time: one update waits at a time, further
+    // apart where reading the texture back takes long, so the brush stays smooth.
+    if (pending) return
     pending = window.setTimeout(() => {
+      pending = 0
+      const start = performance.now()
       const flat = source()
       material.map?.dispose()
       material.emissiveMap?.dispose()
@@ -109,7 +113,8 @@
       material.emissiveIntensity = 2.5 * app.emissionStrength
       material.needsUpdate = true
       needs = true
-    }, 120)
+      pause = Math.max(80, (performance.now() - start) * 6)
+    }, pause)
   }
 
   $effect(() => {
@@ -195,6 +200,7 @@
 
     return () => {
       cancelAnimationFrame(frameId)
+      clearTimeout(pending)
       resize.disconnect()
       orbit.dispose()
       post.dispose()

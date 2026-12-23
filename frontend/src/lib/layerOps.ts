@@ -42,8 +42,10 @@ export function mergeDown(composer: Composer) {
       adjust: null,
       // Baked in by the flatten.
       color: null,
+      repeat: null,
       grunge: null,
       mask: null,
+      maskOff: undefined,
       blur: null,
       outline: null,
       shadow: null,
@@ -106,6 +108,7 @@ export function toggleMaskMode() {
   if (!l) return
   if (masking()) return void (app.maskOf = null)
   if (!l.mask) addMask(l)
+  l.maskOff = undefined
   app.maskOf = l.id
 }
 

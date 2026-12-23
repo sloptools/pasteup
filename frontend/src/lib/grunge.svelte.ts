@@ -4,7 +4,7 @@ import { GrungeMaps } from '../../wailsjs/go/main/App'
 // one or one from the grunge folder; scale is repeats across the texture (noise: block size in
 // texels), level shifts how much shows, contrast hardens the edges. Stretch pulls
 // the map down (above 1) or across (below -1), for streaks and runs.
-export type Mask = { map: string; scale: number; stretch: number; level: number; contrast: number; seed: number; invert: boolean }
+export type Mask = { map: string; scale: number; stretch: number; level: number; contrast: number; seed: number; invert: boolean; off?: boolean }
 
 export const generated = ['noise', 'clouds']
 
