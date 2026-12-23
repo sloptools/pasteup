@@ -26,8 +26,9 @@
       [
         ['V T W', 'move, transform, island'],
         ['F', 'fit the layer to the island under the cursor'],
-        ['M ⇧M', 'select, rect or lasso'],
+        ['M ⇧M', 'select, rect, lasso or color'],
         ['B E S', 'brush, eraser, clone (⇧ next tip)'],
+        ['D ⇧D', 'shade, next tip (right button darkens)'],
         ['G ⇧G', 'fill, bucket or gradient'],
         ['U ⇧U', 'shape, next kind'],
         ['L', 'line (⇧ 45° steps)'],

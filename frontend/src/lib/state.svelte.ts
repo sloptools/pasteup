@@ -86,13 +86,16 @@ export const tiles = ['off', 'x', 'y', 'xy'] as const
 export type Tile = (typeof tiles)[number]
 export const wraps = (t: Tile) => ({ x: t === 'x' || t === 'xy', y: t === 'y' || t === 'xy' })
 
-export type CanvasTool = 'move' | 'transform' | 'island' | 'select' | 'brush' | 'eraser' | 'clone' | 'fill' | 'shape' | 'text'
-export const selectModes = ['rect', 'lasso'] as const
+export type CanvasTool = 'move' | 'transform' | 'island' | 'select' | 'brush' | 'eraser' | 'clone' | 'shade' | 'fill' | 'shape' | 'text'
+export const selectModes = ['rect', 'lasso', 'color'] as const
 export type SelectMode = (typeof selectModes)[number]
-export type PaintTool = 'brush' | 'eraser' | 'clone'
+// Tools that paint with a tip.
+export const paintTools = ['brush', 'eraser', 'clone', 'shade'] as const
+export type PaintTool = (typeof paintTools)[number]
+export const isPaintTool = (t: CanvasTool): t is PaintTool => (paintTools as readonly CanvasTool[]).includes(t)
 // Tools that lay color into the active layer, each with its own opacity.
 export type ColorTool = PaintTool | 'fill' | 'shape'
-export const colorTools: CanvasTool[] = ['brush', 'eraser', 'clone', 'fill', 'shape']
+export const colorTools: CanvasTool[] = [...paintTools, 'fill', 'shape']
 export const shapes = ['rect', 'rect filled', 'ellipse', 'ellipse filled', 'line'] as const
 export type Shape = (typeof shapes)[number]
 export const fillModes = ['bucket', 'gradient'] as const
@@ -164,13 +167,17 @@ export const app = $state({
   // Cuts become rectangles; off keeps the shape as the photo shows it.
   deskew: true,
   canvasTool: 'move' as CanvasTool,
-  tip: { brush: 'round', eraser: 'square', clone: 'round' } as Record<PaintTool, Tip>,
+  tip: { brush: 'round', eraser: 'square', clone: 'round', shade: 'round' } as Record<PaintTool, Tip>,
   // Brush and eraser size in texels.
-  tipSize: { brush: 1, eraser: 4, clone: 6 } as Record<PaintTool, number>,
+  tipSize: { brush: 1, eraser: 4, clone: 6, shade: 3 } as Record<PaintTool, number>,
   // 1 is hard and texel exact; lower fades the tip out toward its edge.
-  hardness: { brush: 1, eraser: 1, clone: 1 } as Record<PaintTool, number>,
-  paintOpacity: { brush: 1, eraser: 1, clone: 1, fill: 1, shape: 1 } as Record<ColorTool, number>,
-  // What a pen's pressure changes, for brush, eraser and clone; shown once a pen was used.
+  hardness: { brush: 1, eraser: 1, clone: 1, shade: 1 } as Record<PaintTool, number>,
+  // The share of texels a stroke fills; under 1 it scatters.
+  density: { brush: 1, eraser: 1, clone: 1, shade: 1 } as Record<PaintTool, number>,
+  // How far shade lightens or darkens.
+  shadeStep: 0.2,
+  paintOpacity: { brush: 1, eraser: 1, clone: 1, shade: 1, fill: 1, shape: 1 } as Record<ColorTool, number>,
+  // What a pen's pressure changes, for the paint tools; shown once a pen was used.
   pen: { seen: false, size: true, opacity: false },
   // Clone source: a texel, or a point in a photo; anchor is the texel the first stroke
   // after picking it started at, so later strokes keep the same offset.
@@ -185,6 +192,8 @@ export const app = $state({
   cloneSpot: null as [number, number] | null,
   // Fill: how far colors may differ, only touching texels, sampling all visible layers.
   fill: { tolerance: 0, contiguous: true, merged: false },
+  // The same for selecting by color.
+  wand: { tolerance: 24, contiguous: true, merged: false },
   fillMode: 'bucket' as FillMode,
   // Gradient from the primary to the secondary color, or to clear.
   gradient: { radial: false, dither: false, clear: true },

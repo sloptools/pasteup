@@ -1,4 +1,4 @@
-import { activeLayer, app, blends, masking, removeLayer, say, tiles, fillModes, selectModes, shapes, tips, colorTools, type CanvasTool, type ColorTool, type PaintTool } from './state.svelte'
+import { activeLayer, app, blends, masking, removeLayer, say, tiles, fillModes, selectModes, shapes, tips, colorTools, isPaintTool, type CanvasTool, type ColorTool, type PaintTool } from './state.svelte'
 import { clear, lift, place } from './clipboard'
 import { flip, scaleBy, turn } from './transform'
 import { toggleMaskMode } from './layerOps'
@@ -68,6 +68,11 @@ export function canvasKey(e: KeyboardEvent): boolean {
       return true
     case 'S':
       return cycleTip('clone')
+    case 'd':
+      useTool('shade')
+      return true
+    case 'D':
+      return cycleTip('shade')
     case 'm':
       useTool('select')
       return true
@@ -107,7 +112,7 @@ export function canvasKey(e: KeyboardEvent): boolean {
   const opacity = digit === 0 ? 1 : (digit ?? 0) / 10
 
   const tool = app.canvasTool
-  if (tool === 'brush' || tool === 'eraser' || tool === 'clone') {
+  if (isPaintTool(tool)) {
     if (e.key === '[' || e.key === ']') {
       const size = app.tipSize[tool] + (e.key === ']' ? 1 : -1)
       app.tipSize[tool] = Math.min(Math.max(size, 1), 64)

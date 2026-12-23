@@ -12,6 +12,7 @@ The tools run down the strip right of the canvas; their settings (tip, size, opa
 | E, ⇧E | eraser, next tip |
 | S, ⇧S | clone, next tip |
 | ⌥ click | clone: the spot to clone from, in the canvas or in a photo |
+| D, ⇧D | shade, next tip: lightens the layer's own colors, the right button darkens |
 | G, ⇧G | fill, next kind (bucket, gradient) |
 | G | bucket: like texels touching the clicked one, or all alike (contiguous off); tolerance 0–255 |
 | drag | gradient: set one up, primary to secondary (right button: the other way), linear or radial around the start |
@@ -25,7 +26,8 @@ The tools run down the strip right of the canvas; their settings (tip, size, opa
 | ⇧ drag, ⌥ drag | shape: square or circle, from the center |
 | [, ] | brush or eraser size, shape outline width, in texels |
 | hard | brush, eraser: 100 is hard and texel exact, lower fades the tip toward its edge; a stroke keeps each texel's strongest dab |
-| ⇧W | island clip: brush, eraser, fill and shapes keep to the UV island they start in |
+| density | brush, eraser, clone, shade: under 100 only that share of the texels takes paint, each at full strength; hard then thins them toward the edge |
+| ⇧W | island clip: brush, eraser, shade, fill and shapes keep to the UV island they start in |
 | 1–9, 0 | opacity of brush, eraser, fill or shape: 10–90 %, 100 %; a stroke never builds up past it |
 | ⇧ click | brush or eraser: straight line from where the last stroke ended |
 | right button | brush, fill, shape: the secondary color |
@@ -45,11 +47,11 @@ Layers always show one pixel per texel, drawn from their source pixels; transfor
 
 ## Pen tablet
 
-Brush, eraser and clone follow the pen's pressure; a mouse paints at full pressure. **pen size** and **pen opacity** appear in the options bar once a pen has touched the canvas.
+Brush, eraser, clone and shade follow the pen's pressure; a mouse paints at full pressure. **pen size** and **pen opacity** appear in the options bar once a pen has touched the canvas.
 
 | Pen | Effect |
 |---|---|
-| pressure | size up to the tip size (pen size), opacity up to the set one (pen opacity) |
+| pressure | size up to the tip size (pen size), opacity up to the set one (pen opacity); with density under 100 it thins the texels instead |
 | eraser end | erases with the eraser's settings, in brush and clone too |
 | side button as right click | the secondary color |
 
@@ -68,6 +70,10 @@ Island clip needs a model. It counts every texel an island touches, even partly,
 Gradient: a click without a drag sets up nothing; angle and length can also be typed in the bar. Dither makes each texel one color or the other in a 4×4 Bayer pattern; to clear fades the primary out instead. It fills everything the selection and island clip leave.
 
 Clone paints what lies at the source, moved by the same offset for every stroke until a new source is picked; a cross marks the spot under the brush. From the canvas it copies everything visible, from a photo it scales by scale (texels per photo pixel). It takes size, hardness, opacity, selection and island clip like the brush.
+
+Shade moves each texel by step, once per stroke; go over it again for more. With a palette on it lands on the palette's colors, at least one lighter or darker. Clear texels stay clear.
+
+Density scatters the same texels all stroke long; the next stroke picks others, so going over it again fills up.
 
 Text: font, color, size and spacing in texels, vertical (letters stacked, lines become columns from the right), hard (each texel full or empty). They set the active text layer, or the next one. A text layer is a piece like any other: transform it, fit it to an island (F), give it an outline and a shadow; painting on it turns it into pixels for good. Pixel fonts are crisp at multiples of their size: Silkscreen 8, Fusion Pixel 12; picking one sets that size. Heavy fonts like Dela Gothic One need 32 texels and more.
 

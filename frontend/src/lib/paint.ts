@@ -1,3 +1,4 @@
+import { hash } from './grunge.svelte'
 import type { Tip } from './state.svelte'
 import type { Box } from './transform'
 
@@ -109,6 +110,10 @@ export class Stroke {
   private tip: Tip
   private hardness: number
   private pressure: { size: boolean; opacity: boolean }
+  // Under 1 only this share of the texels takes paint, each hard: the same ones
+  // all stroke long, others in the next.
+  private density: number
+  private seed = Math.floor(Math.random() * 1e6)
   // Texels drawn since the last flush, and since the mask was last empty: only
   // what changed is laid on and uploaded.
   private dirty: Box | null = null
@@ -124,6 +129,7 @@ export class Stroke {
   // Tile mode: offsets of the texture's copies, [0, 0] alone without it.
   private copies: [number, number][]
   private pattern: { texels: HTMLCanvasElement; colored: HTMLCanvasElement } | null = null
+  private shade: { change: (data: Uint8ClampedArray) => void; out: CanvasRenderingContext2D } | null = null
 
   constructor(
     private source: HTMLCanvasElement,
@@ -137,6 +143,7 @@ export class Stroke {
       hardness?: number
       // What the dabs' pressure changes; without it they are all alike.
       pressure?: { size: boolean; opacity: boolean }
+      density?: number
       erase: boolean
       opacity: number
       clip: HTMLCanvasElement | null
@@ -145,6 +152,8 @@ export class Stroke {
       replace?: boolean
       // Texels whose colors the stroke lays down instead of the color, for cloning.
       pattern?: HTMLCanvasElement
+      // Changes the piece's own colors where the stroke lands, instead of laying one down.
+      shade?: (data: Uint8ClampedArray) => void
     },
   ) {
     this.copies = []
@@ -162,13 +171,15 @@ export class Stroke {
     this.tip = o.tip
     this.hardness = o.hardness ?? 1
     this.pressure = o.pressure ?? { size: false, opacity: false }
+    this.density = o.density ?? 1
     this.size = size
-    if (this.hardness < 1 || this.pressure.opacity) {
+    if (this.hardness < 1 || this.pressure.opacity || this.density < 1) {
       const n = parseInt(o.color.slice(1), 16)
       const rgb: [number, number, number] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
       this.soft = { strength: new Float32Array(size * size), rgb }
     }
     if (o.clip) this.kept = onCpu(blank(size, size))
+    if (o.shade) this.shade = { change: o.shade, out: onCpu(blank(source.width, source.height)).getContext('2d')! }
     if (o.pattern) this.pattern = { texels: onCpu(o.pattern), colored: onCpu(blank(size, size)) }
   }
 
@@ -220,12 +231,13 @@ export class Stroke {
     const s = this.soft!
     const size = this.size
     for (const [dx, dy, weight] of weights(tipSize, this.tip, this.hardness)) {
-      const w = weight * full
+      const strength = weight * full
       for (const [cx, cy] of this.copies) {
         const tx = x + dx + cx
         const ty = y + dy + cy
         if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue
         const i = ty * size + tx
+        const w = this.density === 1 ? strength : hash(tx, ty, this.seed) < strength * this.density ? 1 : 0
         if (w > s.strength[i]) s.strength[i] = w
       }
     }
@@ -272,6 +284,13 @@ export class Stroke {
       else ctx.fillRect(0, 0, this.size, this.size)
     }
     ctx.globalAlpha = this.opacity
+    if (this.shade) {
+      this.drawShade(mask, views, area)
+      ctx.globalCompositeOperation = 'source-atop'
+      copyBox(ctx, this.shade.out.canvas, area)
+      ctx.restore()
+      return area
+    }
     ctx.globalCompositeOperation = this.erase ? 'destination-out' : 'source-over'
     ctx.imageSmoothingEnabled = false
     for (const m of views) {
@@ -280,6 +299,28 @@ export class Stroke {
     }
     ctx.restore()
     return area
+  }
+
+  // The piece's changed colors where the mask covers them.
+  private drawShade(mask: HTMLCanvasElement, views: DOMMatrix[], b: Box) {
+    const { change, out } = this.shade!
+    out.save()
+    out.beginPath()
+    out.rect(b.x, b.y, b.w, b.h)
+    out.clip()
+    out.clearRect(b.x, b.y, b.w, b.h)
+    out.imageSmoothingEnabled = false
+    for (const m of views) {
+      out.setTransform(m)
+      out.drawImage(mask, 0, 0)
+    }
+    out.restore()
+
+    const covered = out.getImageData(b.x, b.y, b.w, b.h).data
+    const img = this.source.getContext('2d')!.getImageData(b.x, b.y, b.w, b.h)
+    change(img.data)
+    for (let i = 3; i < covered.length; i += 4) img.data[i] = covered[i]
+    out.putImageData(img, b.x, b.y)
   }
 
   // The soft dabs' strengths as pixels of the mask.

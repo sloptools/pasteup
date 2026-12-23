@@ -7,10 +7,11 @@
   import { Composer, hits } from './compose'
   import { settle, box, cover, cursors, fit as fitBox, handleAt, handles, hit, matrix, place, resize, type Box, type Handle } from './transform'
   import { edges, eachFace, islandAt, islandBox, islandMask } from './uv'
-  import { activeLayer, app, colorTools, finishing, masking, paletteColors, say, wraps, type Channel, type ColorTool, type PaintTool } from './state.svelte'
+  import { activeLayer, app, colorTools, finishing, isPaintTool, masking, paletteColors, say, wraps, type Channel, type ColorTool, type PaintTool } from './state.svelte'
   import { bridge } from './bridge.svelte'
   import { addMask, mergeDown, newLayer } from './layerOps'
   import { footprint, Stroke } from './paint'
+  import { shader } from './shade'
   import { ellipse, flood, rect } from './shapes'
   import { gradient, rgba } from './gradient'
   import { aim, end, grab, gradientControl, Handles, type Aim, type Part } from './gradientEdit'
@@ -48,7 +49,7 @@
   let stopAnts = () => {}
 
   const painting = $derived(colorTools.includes(app.canvasTool))
-  const brushing = $derived(app.canvasTool === 'brush' || app.canvasTool === 'eraser' || app.canvasTool === 'clone')
+  const brushing = $derived(isPaintTool(app.canvasTool))
   // Where a shape or gradient drag started.
   let dragFrom: [number, number] | null = null
   let dragRight = false
@@ -412,7 +413,7 @@
     const pen = penOf(e)
     // A pen turned around erases, whichever brush is chosen.
     const tool = pen?.eraser && brushing ? 'eraser' : (app.canvasTool as ColorTool)
-    const brush = tool === 'brush' || tool === 'eraser' || tool === 'clone'
+    const brush = isPaintTool(tool)
     const line = tool === 'shape' && app.shape === 'line'
     if (e.altKey && tool === 'clone') {
       app.clone = { photo: null, x: wrapped(x), y: wrapped(y), anchor: null }
@@ -420,13 +421,13 @@
     }
     // Alt picks a color, except with shapes, where it draws from the center.
     if (e.altKey && tool !== 'shape') return pickColor(e, x, y)
-    if (tool === 'clone' && masking()) return say('clone paints pixels, not masks')
+    if ((tool === 'clone' || tool === 'shade') && masking()) return say(`${tool} paints pixels, not masks`)
     const pattern = tool === 'clone' ? clonePattern(x, y) : undefined
     if (pattern === null) return
 
     clipPlace()
     checkpoint()
-    if (!activeLayer() && tool !== 'eraser') newLayer()
+    if (!activeLayer() && tool !== 'eraser' && tool !== 'shade') newLayer()
     const l = activeLayer()
     if (!l) return
     // In mask mode the mask takes the paint: white shows the layer.
@@ -444,23 +445,24 @@
       tip: brush ? app.tip[tool] : line ? 'round' : 'square',
       hardness: brush ? app.hardness[tool] : 1,
       pressure: brush && pen ? { size: app.pen.size, opacity: app.pen.opacity } : undefined,
+      density: brush ? app.density[tool] : 1,
       erase: tool === 'eraser',
       opacity: app.paintOpacity[tool],
       clip: clipAt(wrapped(x), wrapped(y)),
       wrap: wraps(app.tile),
       replace: onMask && tool === 'fill' && app.fillMode === 'gradient',
       pattern,
+      shade: tool === 'shade' ? shader(app.shadeStep, e.button === 2, app.channel === 'color' ? paletteColors() : []) : undefined,
     })
     // Colors to fill by, read before the stroke stands in for the layer.
     const bucket = tool === 'fill' && app.fillMode === 'bucket'
-    const sample = !bucket ? null : onMask ? source : composer.canvas(app.fill.merged ? composer.target : composer.layer(l, app.layout))
+    const like = bucket ? alike(x, y, app.fill) : null
     stroke = { layer: l.id, paint, mask: onMask }
     composer.stroke(l.id, paint.canvas, onMask)
     el.setPointerCapture(e.pointerId)
 
-    if (sample) {
-      const pixels = sample.getContext('2d')!.getImageData(0, 0, app.size, app.size).data
-      const mask = selection(flood(pixels, app.size, wrapped(x), wrapped(y), app.fill.tolerance, app.fill.contiguous, wraps(app.tile)), app.size)
+    if (like) {
+      const mask = selection(like, app.size)
       if (mask) paint.stamp(mask.canvas)
       repaint()
       return paintEnd()
@@ -480,6 +482,15 @@
     else paint.dot(x, y, lastPressure)
     last = [x, y]
     repaint()
+  }
+
+  // Texels like the one at x, y, in the mask being painted, the active layer or all of them.
+  function alike(x: number, y: number, by: typeof app.fill) {
+    const l = activeLayer()
+    const onLayer = !by.merged && l && (l.canvas || l.color)
+    const from = masking() && l?.mask ? l.mask : composer.canvas(onLayer ? composer.layer(l, app.layout) : composer.target)
+    const pixels = from.getContext('2d')!.getImageData(0, 0, app.size, app.size).data
+    return flood(pixels, app.size, wrapped(x), wrapped(y), by.tolerance, by.contiguous, wraps(app.tile))
   }
 
   // Gray channels take the brightness of the color.
@@ -692,6 +703,13 @@
       if (app.canvasTool === 'select') {
         clipPlace()
         combining = e.shiftKey ? 'add' : e.altKey ? 'subtract' : 'replace'
+        if (app.selectMode === 'color') {
+          const [x, y] = p.map((c) => Math.floor(wrapped(c)))
+          if (x < 0 || y < 0 || x >= app.size || y >= app.size) return
+          compose()
+          app.selection = selection(combine(app.selection, alike(x, y, app.wand), combining), app.size)
+          return
+        }
         marquee.start(app.selectMode, p)
         el.setPointerCapture(e.pointerId)
         return

@@ -8,7 +8,7 @@
   import { builtInNames, fonts, loadFonts, pixelSizes } from './fonts.svelte'
   import { setText } from './text'
   import { OpenFontsFolder } from '../../wailsjs/go/main/App'
-  import { activeLayer, app, selectModes, shapes, tips, type Layer, type PaintTool, type Text, type Tip } from './state.svelte'
+  import { activeLayer, app, isPaintTool, selectModes, shapes, tips, type Layer, type PaintTool, type Text, type Tip } from './state.svelte'
 
   const turns: [() => void, string, 'rotate' | 'flip', string][] = [
     [() => withLayer((l) => turn(l, -1)), 'Rotate 90° counter-clockwise (⇧R)', 'rotate', 'mirror'],
@@ -86,7 +86,7 @@
   // While the list is open, arrows pick the tip, Enter and Esc close it.
   function listKey(e: KeyboardEvent) {
     const tool = app.canvasTool
-    if (!open || (tool !== 'brush' && tool !== 'eraser' && tool !== 'clone')) return
+    if (!open || !isPaintTool(tool)) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const at = tips.indexOf(app.tip[tool]) + (e.key === 'ArrowDown' ? 1 : -1)
       app.tip[tool] = tips[Math.min(Math.max(at, 0), tips.length - 1)]
@@ -115,11 +115,21 @@
   </button>
 {/snippet}
 
+{#snippet alike(by: typeof app.fill)}
+  <Slider compact bind:value={by.tolerance} label="tolerance" min={0} max={255} step={1} title="How far colors may differ, 0–255" />
+  <button class="check" class:on={by.contiguous} title="Only texels touching the clicked one" onclick={() => (by.contiguous = !by.contiguous)}>
+    <span class="box"></span>contiguous
+  </button>
+  <button class="check" class:on={by.merged} title="Compare colors of all visible layers, not just the active one" onclick={() => (by.merged = !by.merged)}>
+    <span class="box"></span>all
+  </button>
+{/snippet}
+
 <div class="options">
-  {#if app.canvasTool === 'brush' || app.canvasTool === 'eraser' || app.canvasTool === 'clone'}
+  {#if isPaintTool(app.canvasTool)}
     {@const tool = app.canvasTool}
     <div class="tips">
-      <button class="current mono" title="Tip (⇧{{ brush: 'B', eraser: 'E', clone: 'S' }[tool]})" onclick={toggleTips}>
+      <button class="current mono" title="Tip (⇧{{ brush: 'B', eraser: 'E', clone: 'S', shade: 'D' }[tool]})" onclick={toggleTips}>
         {@render preview(app.tip[tool])}<span class="caret">▾</span>
       </button>
       {#if open}
@@ -132,7 +142,11 @@
     </div>
     <Slider compact bind:value={app.tipSize[tool]} label="size" min={1} max={64} step={1} title="Size in texels ([ ])" />
     <Slider compact bind:value={app.hardness[tool]} label="hard" min={0} max={1} step={0.01} scale={100} title="Hardness: 100 is hard and texel exact, lower fades the tip out toward its edge" />
+    <Slider compact bind:value={app.density[tool]} label="density" min={0.01} max={1} step={0.01} scale={100} title="Share of the texels painted: under 100 the stroke scatters" />
     <Slider compact bind:value={app.paintOpacity[tool]} label="opacity" min={0.01} max={1} step={0.01} scale={100} title="Opacity (1–9, 0)" />
+    {#if tool === 'shade'}
+      <Slider compact bind:value={app.shadeStep} label="step" min={0.01} max={1} step={0.01} scale={100} title="How much lighter, or darker with the right button; with a palette at least one color" />
+    {/if}
     {#if app.pen.seen}
       <button class="check" class:on={app.pen.size} title="Pen pressure changes the size" onclick={() => (app.pen.size = !app.pen.size)}>
         <span class="box"></span>pen size
@@ -171,13 +185,7 @@
       <Slider compact bind:value={app.paintOpacity.fill} label="opacity" min={0.01} max={1} step={0.01} scale={100} title="Opacity (1–9, 0)" />
     {/if}
   {:else if app.canvasTool === 'fill'}
-    <Slider compact bind:value={app.fill.tolerance} label="tolerance" min={0} max={255} step={1} title="How far colors may differ, 0–255" />
-    <button class="check" class:on={app.fill.contiguous} title="Only texels touching the clicked one" onclick={() => (app.fill.contiguous = !app.fill.contiguous)}>
-      <span class="box"></span>contiguous
-    </button>
-    <button class="check" class:on={app.fill.merged} title="Compare colors of all visible layers, not just the active one" onclick={() => (app.fill.merged = !app.fill.merged)}>
-      <span class="box"></span>all
-    </button>
+    {@render alike(app.fill)}
     <Slider compact bind:value={app.paintOpacity.fill} label="opacity" min={0.01} max={1} step={0.01} scale={100} title="Opacity (1–9, 0)" />
     {@render islandClip()}
   {:else if app.canvasTool === 'shape'}
@@ -217,10 +225,11 @@
     <div class="seg">
       {#each selectModes as mode}
         <button class:on={app.selectMode === mode} title="{mode} (⇧M)" onclick={() => (app.selectMode = mode)}>
-          <Icon name={mode === 'rect' ? 'select' : 'lasso'} size={11} />
+          <Icon name={({ rect: 'select', lasso: 'lasso', color: 'select color' } as const)[mode]} size={11} />
         </button>
       {/each}
     </div>
+    {#if app.selectMode === 'color'}{@render alike(app.wand)}{/if}
     <span class="hint">⇧ adds · ⌥ takes away · T transforms the selection</span>
   {:else if app.canvasTool === 'transform'}
     <div class="seg" title="Corners keep the aspect or not; ⇧ while dragging does the other">

@@ -37,6 +37,8 @@
     round: 'M4 2h3v1H4z M3 3h5v1H3z M2 4h7v3H2z M3 7h5v1H3z M4 8h3v1H4z',
     square: 'M2 2h7v7H2z',
     clone: 'M4 1h3v1H4z M4 2h1v2H4z M6 2h1v2H6z M4 4h3v1H4z M2 5h7v1H2z M2 6h1v1H2z M8 6h1v1H8z M2 7h7v1H2z M1 9h9v1H1z',
+    shade: 'M4 1h3v1H4z M2 2h2v1H2z M7 2h2v1H7z M1 3h1v1H1z M9 3h1v1H9z M1 4h1v3H1z M9 4h1v3H9z M1 7h1v1H1z M9 7h1v1H9z M2 8h2v1H2z M7 8h2v1H7z M4 9h3v1H4z M5 2h2v1H5z M5 3h4v5H5z M5 8h2v1H5z',
+    'select color': 'M1 1h3v1H1z M5 1h1v1H5z M7 1h3v1H7z M1 2h1v1H1z M9 2h1v1H9z M1 3h1v1H1z M9 3h1v1H9z M1 5h1v1H1z M9 5h1v1H9z M1 7h1v1H1z M9 7h1v1H9z M1 8h1v1H1z M9 8h1v1H9z M1 9h3v1H1z M5 9h1v1H5z M7 9h3v1H7z M4 4h3v3H4z',
     eraser: 'M2 2h7v1H2z M2 3h1v1H2z M8 3h1v1H8z M2 4h1v1H2z M8 4h1v1H8z M2 5h7v1H2z M2 6h7v1H2z M2 7h7v1H2z M1 9h9v1H1z',
   } as const
   export type IconName = keyof typeof paths

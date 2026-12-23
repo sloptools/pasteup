@@ -8,6 +8,8 @@
 
   const tipsOf = (tool: PaintTool): Variants => ({ options: tips, get: () => app.tip[tool], set: (v) => (app.tip[tool] = v as Tip), icon: (v) => v as Tip })
 
+  const selectIcons = { rect: 'select', lasso: 'lasso', color: 'select color' } as const
+
   const tools: Tool[] = [
     { id: 'move', label: 'move', key: 'V', icon: () => 'move' },
     { id: 'transform', label: 'transform', key: 'T', icon: () => 'transform' },
@@ -16,12 +18,13 @@
       id: 'select',
       label: 'select',
       key: 'M',
-      icon: () => (app.selectMode === 'rect' ? 'select' : 'lasso'),
-      variants: { options: selectModes, get: () => app.selectMode, set: (v) => (app.selectMode = v as SelectMode), icon: (v) => (v === 'rect' ? 'select' : 'lasso') },
+      icon: () => selectIcons[app.selectMode],
+      variants: { options: selectModes, get: () => app.selectMode, set: (v) => (app.selectMode = v as SelectMode), icon: (v) => selectIcons[v as SelectMode] },
     },
     { id: 'brush', label: 'brush', key: 'B', icon: () => 'brush', variants: tipsOf('brush') },
     { id: 'eraser', label: 'eraser', key: 'E', icon: () => 'eraser', variants: tipsOf('eraser') },
     { id: 'clone', label: 'clone', key: 'S', icon: () => 'clone', variants: tipsOf('clone') },
+    { id: 'shade', label: 'shade', key: 'D', icon: () => 'shade', variants: tipsOf('shade') },
     {
       id: 'fill',
       label: 'fill',
@@ -40,7 +43,7 @@
   ]
 
   // Tools by kind, with a line between kinds: placing, selecting, painting, filling.
-  const groups: CanvasTool[][] = [['move', 'transform', 'island'], ['select'], ['brush', 'eraser', 'clone'], ['fill', 'shape', 'text']]
+  const groups: CanvasTool[][] = [['move', 'transform', 'island'], ['select'], ['brush', 'eraser', 'clone', 'shade'], ['fill', 'shape', 'text']]
   const group = (t: Tool) => groups.findIndex((g) => g.includes(t.id))
 
   // The tool whose tip shows, after a short rest on its button.
