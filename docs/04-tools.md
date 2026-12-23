@@ -43,6 +43,20 @@ The color panel: the picker button picks once from the canvas (Esc cancels). The
 
 Layers always show one pixel per texel, drawn from their source pixels; transforms redraw from the source, so shrinking and growing again stays sharp. The brush is hard and texel exact on the whole image. Painting makes a scaled layer's texels its new source: growing it later is blocky. With no layer, brush, fill and shapes make one. Fill compares the active layer's colors, or all visible layers with all on; clear texels count as alike whatever color they keep. Fill and shapes stay inside a selection like the brush. Each stroke and each transform drag is one undo step.
 
+## Pen tablet
+
+Brush, eraser and clone follow the pen's pressure; a mouse paints at full pressure. **pen size** and **pen opacity** appear in the options bar once a pen has touched the canvas.
+
+| Pen | Effect |
+|---|---|
+| pressure | size up to the tip size (pen size), opacity up to the set one (pen opacity) |
+| eraser end | erases with the eraser's settings, in brush and clone too |
+| side button as right click | the secondary color |
+
+The tablet's own driver sets the pressure curve and the buttons.
+
+## Transform and sliders
+
 Transform: corners keep the aspect or not (keep, free in the bar), edges stretch one side. Sizes snap to whole texels; the bar takes a typed width and height. Pieces grown past their pixel size show crisp, shrunk ones smooth.
 
 With the tip list open, ↑ and ↓ pick the tip, Enter or Esc close it.

@@ -25,6 +25,7 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	watchPen()
 	if err := a.startBridge(); err != nil {
 		runtime.LogError(ctx, "bridge: "+err.Error())
 	}

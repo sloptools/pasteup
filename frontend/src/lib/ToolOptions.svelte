@@ -133,6 +133,14 @@
     <Slider compact bind:value={app.tipSize[tool]} label="size" min={1} max={64} step={1} title="Size in texels ([ ])" />
     <Slider compact bind:value={app.hardness[tool]} label="hard" min={0} max={1} step={0.01} scale={100} title="Hardness: 100 is hard and texel exact, lower fades the tip out toward its edge" />
     <Slider compact bind:value={app.paintOpacity[tool]} label="opacity" min={0.01} max={1} step={0.01} scale={100} title="Opacity (1–9, 0)" />
+    {#if app.pen.seen}
+      <button class="check" class:on={app.pen.size} title="Pen pressure changes the size" onclick={() => (app.pen.size = !app.pen.size)}>
+        <span class="box"></span>pen size
+      </button>
+      <button class="check" class:on={app.pen.opacity} title="Pen pressure changes the opacity" onclick={() => (app.pen.opacity = !app.pen.opacity)}>
+        <span class="box"></span>pen opacity
+      </button>
+    {/if}
     {@render islandClip()}
     {#if tool === 'clone'}
       {#if app.clone?.photo}

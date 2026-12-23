@@ -15,6 +15,7 @@
   import { gradient, rgba } from './gradient'
   import { aim, end, grab, gradientControl, Handles, type Aim, type Part } from './gradientEdit'
   import { checkpoint } from './history.svelte'
+  import { penOf } from './pen'
   import { Marquee } from './marquee'
   import { combine, selection, type Combine } from './selection'
   import { place as clipPlace, useComposer } from './clipboard'
@@ -54,6 +55,7 @@
   let stroke: { layer: string; paint: Stroke; mask: boolean } | null = null
   // Where the last stroke ended, for Shift-click lines.
   let last: [number, number] | null = null
+  let lastPressure = 1
 
   onMount(() => {
     view = new View(el, [0.25, 64])
@@ -405,7 +407,9 @@
 
   function paintStart(e: PointerEvent, p: [number, number]) {
     const [x, y] = [Math.floor(p[0]), Math.floor(p[1])]
-    const tool = app.canvasTool as ColorTool
+    const pen = penOf(e)
+    // A pen turned around erases, whichever brush is chosen.
+    const tool = pen?.eraser && brushing ? 'eraser' : (app.canvasTool as ColorTool)
     const brush = tool === 'brush' || tool === 'eraser' || tool === 'clone'
     const line = tool === 'shape' && app.shape === 'line'
     if (e.altKey && tool === 'clone') {
@@ -437,6 +441,7 @@
       tipSize: brush ? app.tipSize[tool] : line ? app.shapeWidth : 1,
       tip: brush ? app.tip[tool] : line ? 'round' : 'square',
       hardness: brush ? app.hardness[tool] : 1,
+      pressure: brush && pen ? { size: app.pen.size, opacity: app.pen.opacity } : undefined,
       erase: tool === 'eraser',
       opacity: app.paintOpacity[tool],
       clip: clipAt(wrapped(x), wrapped(y)),
@@ -468,8 +473,9 @@
       dragFrom = [x, y]
       return drawShape([x, y], e)
     }
-    if (e.shiftKey && last) paint.line(last[0], last[1], x, y)
-    else paint.dot(x, y)
+    lastPressure = pen?.pressure ?? 1
+    if (e.shiftKey && last) paint.line(last[0], last[1], x, y, lastPressure, lastPressure)
+    else paint.dot(x, y, lastPressure)
     last = [x, y]
     repaint()
   }
@@ -610,6 +616,16 @@
     compose()
   }
 
+  // Pens report several times a frame; the texture is laid together once.
+  let waiting = 0
+  function repaintSoon() {
+    waiting ||= requestAnimationFrame(() => {
+      waiting = 0
+      repaint()
+      view.drawNow()
+    })
+  }
+
   // A click with the text tool types into the text layer there, or starts one.
   // Anywhere in its box counts, a texel around it too, not just on the letters.
   function textAt([x, y]: [number, number]) {
@@ -632,6 +648,11 @@
   function paintEnd() {
     dragFrom = null
     if (!stroke) return
+    if (waiting) {
+      cancelAnimationFrame(waiting)
+      waiting = 0
+      repaint()
+    }
     const l = app.layers.find((l) => l.id === stroke!.layer)
     if (l && stroke.mask) l.mask = stroke.paint.canvas
     else if (l) {
@@ -652,7 +673,8 @@
     el.addEventListener('pointerdown', (e) => {
       app.focus = 'canvas'
       const right = e.button === 2 && (painting || app.picking)
-      if (view.panning || (e.button !== 0 && !right)) return
+      const erasing = brushing && !!penOf(e)?.eraser
+      if (view.panning || (e.button !== 0 && !right && !erasing)) return
       const p = texel(e)
       if (app.picking) return pickColor(e, Math.floor(p[0]), Math.floor(p[1]))
       if (gradientTool() && app.gradientAim) {
@@ -710,9 +732,11 @@
       if (aiming) return moveAim(p, e)
       if (stroke && dragFrom) return drawShape(hover, e)
       if (stroke && last) {
-        stroke.paint.line(last[0], last[1], hover[0], hover[1])
+        const pressure = penOf(e)?.pressure ?? 1
+        stroke.paint.line(last[0], last[1], hover[0], hover[1], lastPressure, pressure)
         last = [...hover]
-        repaint()
+        lastPressure = pressure
+        repaintSoon()
         return
       }
       if (marquee.dragging) {

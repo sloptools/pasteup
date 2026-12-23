@@ -40,6 +40,8 @@ export class View {
     })
     this.pixi.stage.addChild(this.world)
     this.el.appendChild(this.pixi.canvas)
+    // Pens draw rather than scroll.
+    this.el.style.touchAction = 'none'
     this.listen()
     this.resizer = new ResizeObserver(() => {
       this.pixi.resize()
@@ -60,6 +62,13 @@ export class View {
       this.frame = 0
       this.pixi.render()
     })
+  }
+
+  // Draws what is waiting right away, for changes made in a frame's own callback.
+  drawNow() {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    this.pixi.render()
   }
 
   toWorld(clientX: number, clientY: number): [number, number] {

@@ -170,6 +170,8 @@ export const app = $state({
   // 1 is hard and texel exact; lower fades the tip out toward its edge.
   hardness: { brush: 1, eraser: 1, clone: 1 } as Record<PaintTool, number>,
   paintOpacity: { brush: 1, eraser: 1, clone: 1, fill: 1, shape: 1 } as Record<ColorTool, number>,
+  // What a pen's pressure changes, for brush, eraser and clone; shown once a pen was used.
+  pen: { seen: false, size: true, opacity: false },
   // Clone source: a texel, or a point in a photo; anchor is the texel the first stroke
   // after picking it started at, so later strokes keep the same offset.
   clone: null as { photo: string | null; x: number; y: number; anchor: [number, number] | null } | null,

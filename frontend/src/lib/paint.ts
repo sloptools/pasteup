@@ -105,7 +105,10 @@ export class Stroke {
   private paint: CanvasRenderingContext2D
   // The mask cut to where paint may land (selection, island), when limited.
   private kept: HTMLCanvasElement | null = null
-  private rows: Rows
+  private tipSize: number
+  private tip: Tip
+  private hardness: number
+  private pressure: { size: boolean; opacity: boolean }
   // Texels drawn since the last flush, and since the mask was last empty: only
   // what changed is laid on and uploaded.
   private dirty: Box | null = null
@@ -115,7 +118,7 @@ export class Stroke {
   private replace: boolean
   private opacity: number
   // A soft brush keeps each texel's strongest dab here, so a stroke never builds up.
-  private soft: { weights: Weights; strength: Float32Array; rgb: [number, number, number]; reach: number } | null = null
+  private soft: { strength: Float32Array; rgb: [number, number, number] } | null = null
   private size: number
   private clip: HTMLCanvasElement | null
   // Tile mode: offsets of the texture's copies, [0, 0] alone without it.
@@ -132,6 +135,8 @@ export class Stroke {
       tipSize: number
       tip: Tip
       hardness?: number
+      // What the dabs' pressure changes; without it they are all alike.
+      pressure?: { size: boolean; opacity: boolean }
       erase: boolean
       opacity: number
       clip: HTMLCanvasElement | null
@@ -153,12 +158,15 @@ export class Stroke {
     this.mask = blank(size, size)
     this.paint = this.mask.getContext('2d', { willReadFrequently: true })!
     this.paint.fillStyle = o.color
-    this.rows = footprint(o.tipSize, o.tip)
+    this.tipSize = o.tipSize
+    this.tip = o.tip
+    this.hardness = o.hardness ?? 1
+    this.pressure = o.pressure ?? { size: false, opacity: false }
     this.size = size
-    if ((o.hardness ?? 1) < 1) {
+    if (this.hardness < 1 || this.pressure.opacity) {
       const n = parseInt(o.color.slice(1), 16)
       const rgb: [number, number, number] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-      this.soft = { weights: weights(o.tipSize, o.tip, o.hardness!), strength: new Float32Array(size * size), rgb, reach: o.tipSize }
+      this.soft = { strength: new Float32Array(size * size), rgb }
     }
     if (o.clip) this.kept = onCpu(blank(size, size))
     if (o.pattern) this.pattern = { texels: onCpu(o.pattern), colored: onCpu(blank(size, size)) }
@@ -201,15 +209,18 @@ export class Stroke {
     this.drawn = null
   }
 
-  dot(x: number, y: number) {
-    if (this.soft) return this.softDot(x, y)
-    for (const [dy, dx, w] of this.rows) this.span(x + dx, y + dy, w)
+  // Pressure from 0 to 1.
+  dot(x: number, y: number, pressure = 1) {
+    const size = this.pressure.size ? Math.max(1, Math.round(this.tipSize * pressure)) : this.tipSize
+    if (this.soft) return this.softDot(x, y, size, this.pressure.opacity ? pressure : 1)
+    for (const [dy, dx, w] of footprint(size, this.tip)) this.span(x + dx, y + dy, w)
   }
 
-  private softDot(x: number, y: number) {
+  private softDot(x: number, y: number, tipSize: number, full: number) {
     const s = this.soft!
     const size = this.size
-    for (const [dx, dy, w] of s.weights) {
+    for (const [dx, dy, weight] of weights(tipSize, this.tip, this.hardness)) {
+      const w = weight * full
       for (const [cx, cy] of this.copies) {
         const tx = x + dx + cx
         const ty = y + dy + cy
@@ -218,7 +229,7 @@ export class Stroke {
         if (w > s.strength[i]) s.strength[i] = w
       }
     }
-    const reach = Math.ceil(s.reach / 2) + 1
+    const reach = Math.ceil(tipSize / 2) + 1
     for (const [cx, cy] of this.copies) this.touched(x + cx - reach, y + cy - reach, 2 * reach + 1, 2 * reach + 1)
   }
 
@@ -301,15 +312,16 @@ export class Stroke {
     ctx.restore()
   }
 
-  // Bresenham, so diagonal lines stay one texel thin.
-  line(x0: number, y0: number, x1: number, y1: number) {
+  // Bresenham, so diagonal lines stay one texel thin; pressure runs from p0 to p1.
+  line(x0: number, y0: number, x1: number, y1: number, p0 = 1, p1 = 1) {
     const dx = Math.abs(x1 - x0)
     const dy = -Math.abs(y1 - y0)
     const sx = x0 < x1 ? 1 : -1
     const sy = y0 < y1 ? 1 : -1
+    const steps = Math.max(dx, -dy, 1)
     let err = dx + dy
-    for (;;) {
-      this.dot(x0, y0)
+    for (let i = 0; ; i++) {
+      this.dot(x0, y0, p0 + ((p1 - p0) * i) / steps)
       if (x0 === x1 && y0 === y1) return
       const e2 = 2 * err
       if (e2 >= dy) {
