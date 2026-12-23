@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { Container, Graphics, RenderTexture, Sprite } from 'pixi.js'
   import { composed, gray, grayOf, present } from './channels'
-  import { autoPalette } from './palette'
+  import { autoPalette, dropPalette } from './autoPalette'
   import { View } from './view'
   import { Composer, hits } from './compose'
   import { settle, box, cover, cursors, fit as fitBox, handleAt, handles, hit, matrix, place, resize, type Box, type Handle } from './transform'
@@ -94,12 +94,14 @@
   // The auto palette follows the color once edits rest; set again only when it changed.
   let paletteTimer = 0
   function schedulePalette() {
+    dropPalette()
+    clearTimeout(paletteTimer)
     if (app.finish.mode !== 'auto') return
     void app.finish.colors
-    clearTimeout(paletteTimer)
     paletteTimer = window.setTimeout(() => {
-      const colors = autoPalette(composer.flatten(composed('color'), app.layout), app.finish.colors, $state.snapshot(app.autoPalette))
-      if (colors.join() !== app.autoPalette.join()) app.autoPalette = colors
+      autoPalette(composer.flatten(composed('color'), app.layout), app.finish.colors, $state.snapshot(app.autoPalette), (colors) => {
+        if (colors.join() !== app.autoPalette.join()) app.autoPalette = colors
+      })
     }, 400)
   }
 

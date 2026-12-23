@@ -1,8 +1,10 @@
 import { newMask } from './grunge.svelte'
+import { checkpoint } from './history.svelte'
 import { toggleMaskMode } from './layerOps'
 import { app, type Layer } from './state.svelte'
 
-// A layer's effects, in the order they are drawn.
+// A layer's effects, in the order they are drawn. Adding, removing and switching
+// one are undo steps of their own, however soon after another edit.
 export const fxKinds = ['repeat', 'blur', 'grunge', 'mask', 'outline', 'shadow'] as const
 export type Fx = (typeof fxKinds)[number]
 
@@ -14,6 +16,7 @@ export function allowed(l: Layer, k: Fx) {
 }
 
 export function addFx(l: Layer, k: Fx) {
+  checkpoint()
   if (k === 'repeat') l.repeat = { x: 0, y: 0, shiftX: 0, shiftY: 0 }
   else if (k === 'blur') l.blur = { x: 2, y: 2, linked: true }
   else if (k === 'grunge') l.grunge = newMask('clouds')
@@ -23,6 +26,7 @@ export function addFx(l: Layer, k: Fx) {
 }
 
 export function removeFx(l: Layer, k: Fx) {
+  checkpoint()
   l[k] = null
   if (k !== 'mask') return
   l.maskOff = undefined
@@ -31,6 +35,7 @@ export function removeFx(l: Layer, k: Fx) {
 
 // Off keeps the settings; on is left out rather than false, as in older projects.
 export function toggleFx(l: Layer, k: Fx) {
+  checkpoint()
   const off = isOff(l, k) ? undefined : true
   if (k !== 'mask') {
     const fx = l[k]

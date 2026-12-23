@@ -190,11 +190,12 @@
         {:else}
           <span class="name">{l.name}</span>
         {/if}
-        <span class="island mono" title={effects(l).join(', ')}>
-          {[l.blend === 'normal' ? '' : l.blend, l.opacity < 1 ? Math.round(l.opacity * 100) : '', l.island === null ? '' : `island ${l.island}`, effects(l).length ? `${effects(l).length} fx` : '']
+        <span class="info mono">
+          {[l.blend === 'normal' ? '' : l.blend, l.opacity < 1 ? Math.round(l.opacity * 100) : '', l.island === null ? '' : `island ${l.island}`]
             .filter(Boolean)
-            .join(' · ')}
+            .join(' ')}
         </span>
+        {#if effects(l).length}<span class="fx mono" title={effects(l).join(', ')}>{effects(l).length} fx</span>{/if}
         {#if l.mask}
           <button
             class="badge mask"
@@ -410,7 +411,7 @@
     color: var(--strong);
   }
   .name {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -427,9 +428,19 @@
     font: inherit;
     outline: none;
   }
-  .island {
+  .info,
+  .fx {
+    flex: none;
     font: 11px var(--mono);
     color: var(--dim);
+  }
+  /* Gives way before the name does. */
+  .info {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .icon {
     border: 0;

@@ -110,7 +110,7 @@
 {/snippet}
 
 {#snippet islandClip()}
-  <button class="check" class:on={app.islandClip} title={app.layout ? 'Keep to the UV island the stroke starts in (⇧I)' : 'Keeps to UV islands once a model is loaded (⇧I)'} onclick={() => (app.islandClip = !app.islandClip)}>
+  <button class="check" class:on={app.islandClip} title={app.layout ? 'Keep to the UV island the stroke starts in (⇧W)' : 'Keeps to UV islands once a model is loaded (⇧W)'} onclick={() => (app.islandClip = !app.islandClip)}>
     <span class="box"></span>island
   </button>
 {/snippet}

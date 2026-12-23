@@ -139,8 +139,7 @@ const fromHex = (h: string): RGB => {
 
 // A palette of n colors for the texture's opaque texels, from a sample of them;
 // with an earlier palette of the same size, refined from it, so it stays steady.
-export function autoPalette(canvas: HTMLCanvasElement, n: number, before: string[]): string[] {
-  const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+export function paletteOf(data: Uint8ClampedArray, n: number, before: string[]): string[] {
   const every = Math.max(1, Math.floor(data.length / 4 / 65536))
   const pixels: RGB[] = []
   for (let i = 0; i < data.length; i += 4 * every) if (data[i + 3] > 127) pixels.push([data[i], data[i + 1], data[i + 2]])
