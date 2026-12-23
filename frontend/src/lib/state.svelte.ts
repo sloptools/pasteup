@@ -112,14 +112,23 @@ export type Texture = {
   files: Record<string, string>
 }
 
+// Raw: a layout is replaced, never changed, and reading thousands of UVs through
+// a proxy is slow.
+let layout = $state.raw<Layout | null>(null)
+
 export const app = $state({
+  get layout() {
+    return layout
+  },
+  set layout(l: Layout | null) {
+    layout = l
+  },
   textures: [{ id: 'texture', name: 'texture', material: null, files: {} }] as Texture[],
   texture: 'texture',
   // Selecting an object in Blender shows its texture.
   follow: true,
   // A material picked in Blender that has no texture here yet.
   unknown: null as { object: string; material: string } | null,
-  layout: null as Layout | null,
   // The .blend the layout came from over the bridge.
   blend: null as string | null,
   size: 256,

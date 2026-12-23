@@ -1,4 +1,5 @@
 import type { Tip } from './state.svelte'
+import type { Box } from './transform'
 
 // A dab as rows of texels around the texel under the cursor: [dy, dx, width].
 type Rows = [number, number, number][]
@@ -59,6 +60,42 @@ const blank = (w: number, h: number) => {
   return out
 }
 
+// A canvas kept on the CPU, where small changes are drawn and read back fast.
+function onCpu(source: HTMLCanvasElement) {
+  const out = blank(source.width, source.height)
+  out.getContext('2d', { willReadFrequently: true })!.drawImage(source, 0, 0)
+  return out
+}
+
+function union(a: Box | null, b: Box | null): Box | null {
+  if (!a || !b) return a ?? b
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+}
+
+function clamp(b: Box, w: number, h: number): Box | null {
+  const x = Math.max(0, b.x)
+  const y = Math.max(0, b.y)
+  const right = Math.min(w, b.x + b.w)
+  const bottom = Math.min(h, b.y + b.h)
+  return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null
+}
+
+// Whole pixels a box covers after a transform by quarter turns.
+function moved(b: Box, m: DOMMatrix): Box {
+  const p = m.transformPoint({ x: b.x, y: b.y })
+  const q = m.transformPoint({ x: b.x + b.w, y: b.y + b.h })
+  const x = Math.floor(Math.min(p.x, q.x) + 1e-6)
+  const y = Math.floor(Math.min(p.y, q.y) + 1e-6)
+  return { x, y, w: Math.ceil(Math.max(p.x, q.x) - 1e-6) - x, h: Math.ceil(Math.max(p.y, q.y) - 1e-6) - y }
+}
+
+// The same box of one canvas over another's.
+function copyBox(ctx: CanvasRenderingContext2D, from: HTMLCanvasElement, b: Box) {
+  ctx.drawImage(from, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h)
+}
+
 // One stroke onto a copy of a layer's piece. Dabs go into a texel mask first, so
 // overlapping dabs don't build up past the opacity; the mask then lands in the
 // piece's pixels through the layer's transform, texel exact at scale 1.
@@ -69,12 +106,16 @@ export class Stroke {
   // The mask cut to where paint may land (selection, island), when limited.
   private kept: HTMLCanvasElement | null = null
   private rows: Rows
+  // Texels drawn since the last flush, and since the mask was last empty: only
+  // what changed is laid on and uploaded.
+  private dirty: Box | null = null
+  private drawn: Box | null = null
 
   private erase: boolean
   private replace: boolean
   private opacity: number
   // A soft brush keeps each texel's strongest dab here, so a stroke never builds up.
-  private soft: { weights: Weights; strength: Float32Array; rgb: [number, number, number]; dirty: boolean } | null = null
+  private soft: { weights: Weights; strength: Float32Array; rgb: [number, number, number]; reach: number } | null = null
   private size: number
   private clip: HTMLCanvasElement | null
   // Tile mode: offsets of the texture's copies, [0, 0] alone without it.
@@ -106,25 +147,35 @@ export class Stroke {
     this.erase = o.erase
     this.replace = o.replace ?? false
     this.opacity = o.opacity
-    this.clip = o.clip
-    this.canvas = blank(source.width, source.height)
+    this.clip = o.clip && onCpu(o.clip)
+    this.source = onCpu(source)
+    this.canvas = onCpu(source)
     this.mask = blank(size, size)
-    this.paint = this.mask.getContext('2d')!
+    this.paint = this.mask.getContext('2d', { willReadFrequently: true })!
     this.paint.fillStyle = o.color
     this.rows = footprint(o.tipSize, o.tip)
     this.size = size
     if ((o.hardness ?? 1) < 1) {
       const n = parseInt(o.color.slice(1), 16)
       const rgb: [number, number, number] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-      this.soft = { weights: weights(o.tipSize, o.tip, o.hardness!), strength: new Float32Array(size * size), rgb, dirty: false }
+      this.soft = { weights: weights(o.tipSize, o.tip, o.hardness!), strength: new Float32Array(size * size), rgb, reach: o.tipSize }
     }
-    if (o.clip) this.kept = blank(size, size)
-    if (o.pattern) this.pattern = { texels: o.pattern, colored: blank(size, size) }
+    if (o.clip) this.kept = onCpu(blank(size, size))
+    if (o.pattern) this.pattern = { texels: onCpu(o.pattern), colored: onCpu(blank(size, size)) }
+  }
+
+  private touched(x: number, y: number, w: number, h: number) {
+    const b = clamp({ x, y, w, h }, this.size, this.size)
+    this.dirty = union(this.dirty, b)
+    this.drawn = union(this.drawn, b)
   }
 
   // A row of texels, for shapes.
   span(x: number, y: number, w: number) {
-    for (const [dx, dy] of this.copies) this.paint.fillRect(x + dx, y + dy, w, 1)
+    for (const [dx, dy] of this.copies) {
+      this.paint.fillRect(x + dx, y + dy, w, 1)
+      this.touched(x + dx, y + dy, w, 1)
+    }
   }
 
   // A texel mask drawn in, for fills; it takes the stroke's color.
@@ -134,16 +185,20 @@ export class Stroke {
     p.globalCompositeOperation = 'source-in'
     p.fillRect(0, 0, this.mask.width, this.mask.height)
     p.globalCompositeOperation = 'source-over'
+    this.touched(0, 0, this.size, this.size)
   }
 
   // Colored texels drawn in as they are, for gradients.
   image(texels: HTMLCanvasElement) {
     this.paint.drawImage(texels, 0, 0)
+    this.touched(0, 0, this.size, this.size)
   }
 
   // Starts the mask over, for shapes redrawn while dragging.
   reset() {
     this.paint.clearRect(0, 0, this.mask.width, this.mask.height)
+    this.dirty = union(this.dirty, this.drawn)
+    this.drawn = null
   }
 
   dot(x: number, y: number) {
@@ -163,59 +218,87 @@ export class Stroke {
         if (w > s.strength[i]) s.strength[i] = w
       }
     }
-    s.dirty = true
+    const reach = Math.ceil(s.reach / 2) + 1
+    for (const [cx, cy] of this.copies) this.touched(x + cx - reach, y + cy - reach, 2 * reach + 1, 2 * reach + 1)
   }
 
-  // Lays the mask onto the source into canvas; call after dots and lines.
-  flush() {
-    const s = this.soft
-    if (s?.dirty) {
-      const img = this.paint.createImageData(this.size, this.size)
-      for (let i = 0; i < s.strength.length; i++) {
-        if (!s.strength[i]) continue
-        img.data.set(s.rgb, i * 4)
-        img.data[i * 4 + 3] = Math.round(s.strength[i] * 255)
-      }
-      this.paint.putImageData(img, 0, 0)
-      s.dirty = false
-    }
+  // Lays what changed onto the source into canvas; call after dots and lines.
+  // Returns the changed pixels of the canvas.
+  flush(): Box | null {
+    const all = { x: 0, y: 0, w: this.size, h: this.size }
+    const d = this.replace ? all : this.dirty
+    this.dirty = null
+    if (!d) return null
+    if (this.soft && this.drawn) this.drawSoft(d)
+
     let mask = this.mask
     if (this.kept && this.clip) {
-      const k = this.kept.getContext('2d')!
-      k.globalCompositeOperation = 'copy'
-      k.drawImage(this.mask, 0, 0)
-      k.globalCompositeOperation = 'destination-in'
-      k.drawImage(this.clip, 0, 0)
+      this.cut(this.kept, mask, 'destination-in', this.clip, d)
       mask = this.kept
     }
     if (this.pattern) {
-      const c = this.pattern.colored.getContext('2d')!
-      c.globalCompositeOperation = 'copy'
-      c.drawImage(mask, 0, 0)
-      c.globalCompositeOperation = 'source-in'
-      c.drawImage(this.pattern.texels, 0, 0)
+      this.cut(this.pattern.colored, mask, 'source-in', this.pattern.texels, d)
       mask = this.pattern.colored
     }
-    const ctx = this.canvas.getContext('2d', { willReadFrequently: true })!
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'copy'
-    ctx.drawImage(this.source, 0, 0)
+
+    // Each copy of the texture shows the piece shifted, so the mask lands through each.
+    const views = this.copies.map(([dx, dy]) => this.toPiece.translate(-dx, -dy))
+    let area: Box | null = null
+    for (const m of views) area = union(area, clamp(moved(d, m), this.canvas.width, this.canvas.height))
+    if (!area) return null
+
+    const ctx = this.canvas.getContext('2d')!
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(area.x, area.y, area.w, area.h)
+    ctx.clip()
+    ctx.clearRect(area.x, area.y, area.w, area.h)
+    copyBox(ctx, this.source, area)
     if (this.replace) {
       ctx.globalCompositeOperation = 'destination-out'
       ctx.setTransform(this.toPiece)
       if (this.clip) ctx.drawImage(this.clip, 0, 0)
-      else ctx.fillRect(0, 0, this.mask.width, this.mask.height)
-      ctx.resetTransform()
+      else ctx.fillRect(0, 0, this.size, this.size)
     }
     ctx.globalAlpha = this.opacity
     ctx.globalCompositeOperation = this.erase ? 'destination-out' : 'source-over'
     ctx.imageSmoothingEnabled = false
-    // Each copy of the texture shows the piece shifted, so the mask lands through each.
-    for (const [dx, dy] of this.copies) {
-      ctx.setTransform(this.toPiece.translate(-dx, -dy))
+    for (const m of views) {
+      ctx.setTransform(m)
       ctx.drawImage(mask, 0, 0)
     }
-    ctx.resetTransform()
+    ctx.restore()
+    return area
+  }
+
+  // The soft dabs' strengths as pixels of the mask.
+  private drawSoft(d: Box) {
+    const { strength, rgb } = this.soft!
+    const img = this.paint.createImageData(d.w, d.h)
+    for (let y = 0; y < d.h; y++) {
+      for (let x = 0; x < d.w; x++) {
+        const v = strength[(d.y + y) * this.size + d.x + x]
+        if (!v) continue
+        const o = (y * d.w + x) * 4
+        img.data.set(rgb, o)
+        img.data[o + 3] = Math.round(v * 255)
+      }
+    }
+    this.paint.putImageData(img, d.x, d.y)
+  }
+
+  // A box of the mask combined with another canvas, into out.
+  private cut(out: HTMLCanvasElement, mask: HTMLCanvasElement, mode: GlobalCompositeOperation, by: HTMLCanvasElement, d: Box) {
+    const ctx = out.getContext('2d')!
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(d.x, d.y, d.w, d.h)
+    ctx.clip()
+    ctx.clearRect(d.x, d.y, d.w, d.h)
+    copyBox(ctx, mask, d)
+    ctx.globalCompositeOperation = mode
+    copyBox(ctx, by, d)
+    ctx.restore()
   }
 
   // Bresenham, so diagonal lines stay one texel thin.

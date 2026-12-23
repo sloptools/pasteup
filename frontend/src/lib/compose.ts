@@ -1,4 +1,4 @@
-import { CanvasSource, Container, Graphics, RenderTexture, Sprite, Texture, TilingSprite, type Renderer } from 'pixi.js'
+import { CanvasSource, Container, ExtensionType, extensions, Graphics, RenderTexture, Sprite, Texture, TilingSprite, type Renderer } from 'pixi.js'
 import { AdjustPass } from './adjust'
 import { BlendPass } from './blend'
 import { BlurPass } from './blur'
@@ -7,8 +7,35 @@ import { FinishPass, type Finish } from './finish'
 import { eraser, grunge } from './grunge.svelte'
 import { withoutOff } from './layerFx'
 import { eachFace } from './uv'
-import { box, exact, matrix, place, raster } from './transform'
+import { box, exact, matrix, place, raster, type Box } from './transform'
 import type { Layer, Layout } from './state.svelte'
+
+// Uploads only a changed box of a canvas: a stroke touches few texels, and the
+// whole canvas takes milliseconds at 1024.
+let changed: Box = { x: 0, y: 0, w: 0, h: 0 }
+const cutout = document.createElement('canvas')
+const cutoutContext = cutout.getContext('2d', { willReadFrequently: true })!
+extensions.add({
+  extension: { type: ExtensionType.TextureUploaderWebGL, name: 'patch' },
+  id: 'patch',
+  upload(source: CanvasSource, texture: { target: number; format: number; type: number }, gl: WebGL2RenderingContext) {
+    const { x, y, w, h } = changed
+    cutout.width = w
+    cutout.height = h
+    cutoutContext.drawImage(source.resource as HTMLCanvasElement, x, y, w, h, 0, 0, w, h)
+    // From a canvas, as whole uploads are: image data rounds clear pixels differently.
+    gl.texSubImage2D(texture.target, 0, x, y, texture.format, texture.type, cutout)
+  },
+})
+
+function patch(texture: Texture | undefined, b: Box) {
+  if (!texture) return
+  const source = texture.source as CanvasSource
+  changed = b
+  source.uploadMethodId = 'patch'
+  source.update()
+  source.uploadMethodId = 'image'
+}
 
 // Each layer is drawn into a texture of its own at texture size, transformed and
 // clipped to its island; those are then laid together, bottom first. Adjustment
@@ -112,11 +139,16 @@ export class Composer {
     this.live = canvas && { id, canvas, rev: 0, mask }
   }
 
-  // The stroke's canvas changed.
-  touch() {
+  // The stroke's canvas changed in a box.
+  touch(b: Box) {
     if (!this.live) return
+    const { canvas, mask } = this.live
     this.live.rev++
-    this.pieces.get(this.live.canvas)?.source.update()
+    if (!mask) return patch(this.pieces.get(canvas), b)
+    const out = hiddens.get(canvas)
+    if (!out) return
+    hide(out, canvas, b)
+    patch(this.pieces.get(out), b)
   }
 
   private liveMask(l: Layer) {
@@ -216,10 +248,8 @@ export class Composer {
 
   // Cuts the layer's texture to its grunge mask and its painted mask.
   private applyMask(l: Layer, rt: RenderTexture) {
-    const live = this.liveMask(l)
-    const painted = live?.canvas ?? l.mask
-    const paintedErase = painted && hidden(painted, !!live)
-    if (paintedErase && live) this.piece(paintedErase).source.update()
+    const painted = this.liveMask(l)?.canvas ?? l.mask
+    const paintedErase = painted && hidden(painted)
     for (const erase of [l.grunge && eraser(l.grunge, rt.width), paintedErase]) {
       if (!erase) continue
       // Pixi ignores the blend mode of the container it renders, so the sprite goes in one.
@@ -273,9 +303,9 @@ export class Composer {
     for (const l of layers) {
       const erase = l.grunge && eraser(l.grunge, this.target.width)
       if (erase) used.add(erase)
-      if (l.mask) used.add(hidden(l.mask, false))
+      if (l.mask) used.add(hidden(l.mask))
     }
-    if (this.live) used.add(this.live.canvas)
+    if (this.live) used.add(this.live.mask ? hidden(this.live.canvas) : this.live.canvas)
     for (const [canvas, tex] of this.pieces) {
       if (used.has(canvas)) continue
       tex.destroy(true)
@@ -336,24 +366,27 @@ export class Composer {
 }
 
 // A painted mask turned around for the erase blend: opaque where the layer hides.
-// Masks being painted change in place, so theirs is redrawn each time.
+// A mask being painted changes in place; touch keeps its box up to date.
 const hiddens = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
-function hidden(mask: HTMLCanvasElement, live: boolean) {
+function hidden(mask: HTMLCanvasElement) {
   let out = hiddens.get(mask)
-  if (out && !live) return out
-  if (!out) {
-    out = document.createElement('canvas')
-    out.width = mask.width
-    out.height = mask.height
-    hiddens.set(mask, out)
-  }
-  const ctx = out.getContext('2d')!
-  ctx.globalCompositeOperation = 'copy'
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, out.width, out.height)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.drawImage(mask, 0, 0)
+  if (out) return out
+  out = document.createElement('canvas')
+  out.width = mask.width
+  out.height = mask.height
+  out.getContext('2d', { willReadFrequently: true })
+  hide(out, mask, { x: 0, y: 0, w: mask.width, h: mask.height })
+  hiddens.set(mask, out)
   return out
+}
+
+function hide(out: HTMLCanvasElement, mask: HTMLCanvasElement, { x, y, w, h }: Box) {
+  const ctx = out.getContext('2d')!
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(x, y, w, h)
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.drawImage(mask, x, y, w, h, x, y, w, h)
 }
 
 // Pieces and layouts are replaced, never changed, so identity tells them apart.

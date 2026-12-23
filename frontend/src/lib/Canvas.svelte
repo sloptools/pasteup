@@ -605,8 +605,8 @@
   })
 
   function repaint() {
-    stroke?.paint.flush()
-    composer.touch()
+    const changed = stroke?.paint.flush()
+    if (changed) composer.touch(changed)
     compose()
   }
 
